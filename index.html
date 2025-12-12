@@ -348,6 +348,76 @@
         <!-- Charts Area -->
         <div class="charts-area">
 
+            <!-- SECTION: GENERAL CHARTS -->
+            <div class="general-charts-section"
+                style="display: flex; flex-direction: column; gap: 2rem; margin-bottom: 3rem;">
+                <div
+                    style="background: white; border-radius: 12px; padding: 2rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">
+                    <h2
+                        style="margin-top:0; border-bottom: 2px solid var(--primary); padding-bottom: 0.5rem; color: var(--text-main);">
+                        Gráficos Generales</h2>
+
+                    <div style="display: flex; flex-direction: column; gap: 4rem; margin-top: 2rem;">
+
+                        <!-- 1. Análisis de Consistencia -->
+                        <div class="teacher-card" style="box-shadow: none; border: 1px solid #e5e7eb;">
+                            <div class="card-header" style="background: #f9fafb;">
+                                <div class="teacher-title">
+                                    <h3 style="font-size:1.1rem; margin:0;">Análisis de Consistencia (Diagrama de Caja)
+                                    </h3>
+                                </div>
+                            </div>
+                            <div class="chart-wrapper">
+                                <div id="general_box_plot" style="width:100%; height:100%;"></div>
+                            </div>
+                            <div
+                                style="padding: 1rem; color: var(--text-secondary); font-size: 0.85rem; background: #fff;">
+                                <p style="margin:0;"><strong>Interpretación:</strong> Caja compacta = Docente
+                                    consistente ("reloj suizo"). Caja larga = Tiempos impredecibles. Puntos aislados =
+                                    Anomalías.</p>
+                            </div>
+                        </div>
+
+                        <!-- 2. Matriz de Rendimiento -->
+                        <div class="teacher-card" style="box-shadow: none; border: 1px solid #e5e7eb;">
+                            <div class="card-header" style="background: #f9fafb;">
+                                <div class="teacher-title">
+                                    <h3 style="font-size:1.1rem; margin:0;">Matriz de Rendimiento</h3>
+                                </div>
+                            </div>
+                            <div class="chart-wrapper">
+                                <div id="general_scatter_plot" style="width:100%; height:100%;"></div>
+                            </div>
+                            <div
+                                style="padding: 1rem; color: var(--text-secondary); font-size: 0.85rem; background: #fff;">
+                                <p style="margin:0;"><strong>Interpretación:</strong> Arriba-Izquierda = Mejores (Largas
+                                    y estables). Abajo-Derecha = Riesgo (Cortas y volátiles). Tamaño burbuja = Cantidad
+                                    de clases.</p>
+                            </div>
+                        </div>
+
+                        <!-- 3. Mapa de Calor -->
+                        <div class="teacher-card"
+                            style="grid-column: 1 / -1; box-shadow: none; border: 1px solid #e5e7eb;">
+                            <div class="card-header" style="background: #f9fafb;">
+                                <div class="teacher-title">
+                                    <h3 style="font-size:1.1rem; margin:0;">Mapa de Calor Semanal</h3>
+                                </div>
+                            </div>
+                            <div class="chart-wrapper">
+                                <div id="general_heatmap" style="width:100%; height:100%;"></div>
+                            </div>
+                            <div
+                                style="padding: 1rem; color: var(--text-secondary); font-size: 0.85rem; background: #fff;">
+                                <p style="margin:0;"><strong>Interpretación:</strong> Colores oscuros = Clases cortas
+                                    Colores claros = Clases largas. Permite identificar "Efecto Viernes" o fatiga.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
             <div id="Paula_Monge_Zelaya" class="teacher-card">
                 <div class="card-header">
                     <div class="teacher-title">
@@ -2507,6 +2577,164 @@
         </div> <!-- End Charts Area -->
     </div> <!-- End Container -->
     <footer>Generado automáticamente el 11/12/2025</footer>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // Function to generate General Charts
+            function generateGeneralCharts() {
+                const teacherCharts = document.querySelectorAll('.plotly-graph-div');
+                const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+                // Data Structures
+                const boxX = [];
+                const boxY = [];
+
+                const scatterX = []; // Std Dev (Stability)
+                const scatterY = []; // Avg Duration
+                const scatterText = [];
+                const scatterSize = [];
+                const scatterColors = [];
+
+                const heatmapLabels = []; // Teacher Names
+                const heatmapData = []; // 2D Array
+
+                // Helper standard deviation
+                const getStandardDeviation = (array) => {
+                    const n = array.length;
+                    const mean = array.reduce((a, b) => a + b) / n;
+                    return Math.sqrt(array.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / n);
+                };
+
+                // Process each teacher chart
+                teacherCharts.forEach(div => {
+                    if (div.id.startsWith('general_')) return;
+                    // Check if Plotly data exists attached to the div
+                    if (!div.data || div.data.length === 0) return;
+
+                    const chartId = div.id;
+                    const containerId = chartId.replace('chart_', '');
+                    const teacherName = containerId.replace(/_/g, ' ');
+
+                    // Aggregate all traces for this teacher
+                    let allDurations = [];
+                    let allDates = [];
+
+                    div.data.forEach(trace => {
+                        if (trace.y && trace.x) {
+                            allDurations = allDurations.concat(trace.y);
+                            allDates = allDates.concat(trace.x);
+                        }
+                    });
+
+                    if (allDurations.length < 2) return; // Need at least 2 points for stats
+
+                    // 1. Box Plot Data
+                    allDurations.forEach(d => {
+                        boxX.push(teacherName);
+                        boxY.push(d);
+                    });
+
+                    // 2. Scatter Plot Data
+                    const n = allDurations.length;
+                    const avg = allDurations.reduce((a, b) => a + b, 0) / n;
+                    const stdDev = getStandardDeviation(allDurations);
+
+                    scatterX.push(stdDev);
+                    scatterY.push(avg);
+                    scatterText.push(teacherName);
+                    scatterSize.push(n); // Base size
+
+                    // Color logic: Green if High Avg & Low StdDev, Red if Low Avg & High StdDev
+                    // Or just map a color scale based on a "Score" = Avg - StdDev*Factor
+                    scatterColors.push(avg);
+
+                    // 3. Heatmap Data
+                    heatmapLabels.push(teacherName);
+
+                    // Calculate Day Averages
+                    const daySums = new Array(6).fill(0);
+                    const dayCounts = new Array(6).fill(0);
+
+                    allDates.forEach((dateStr, i) => {
+                        const date = new Date(dateStr);
+                        let dayIdx = date.getDay(); // 0=Sun
+
+                        if (dayIdx === 0) return; // Skip Sunday
+                        dayIdx = dayIdx - 1; // Mon=0 .. Sat=5
+
+                        daySums[dayIdx] += allDurations[i];
+                        dayCounts[dayIdx]++;
+                    });
+
+                    const row = daySums.map((s, i) => dayCounts[i] ? s / dayCounts[i] : null);
+                    heatmapData.push(row);
+                });
+
+                // --- RENDER CHARTS ---
+
+                // 1. Box Plot
+                Plotly.newPlot('general_box_plot', [{
+                    y: boxY,
+                    x: boxX,
+                    type: 'box',
+                    name: 'Distribución',
+                    boxpoints: 'outliers',
+                    jitter: 0.3,
+                    marker: { color: '#6366f1', size: 3 },
+                    line: { width: 1.5 }
+                }], {
+                    margin: { t: 20, l: 40, r: 20, b: 180 },
+                    yaxis: { title: 'Duración (min)' },
+                    xaxis: { tickangle: -45 },
+                    showlegend: false
+                });
+
+                // 2. Scatter Plot
+                Plotly.newPlot('general_scatter_plot', [{
+                    x: scatterX,
+                    y: scatterY,
+                    mode: 'markers',
+                    text: scatterText,
+                    marker: {
+                        size: scatterSize,
+                        sizeref: 0.5, // Scaling factor
+                        sizemode: 'area', // Area proportional to value
+                        color: scatterY,
+                        colorscale: 'Viridis',
+                        showscale: false
+                    },
+                    hovertemplate: '<b>%{text}</b><br>Avg: %{y:.1f} min<br>Desv: %{x:.1f}<br>Clases: %{marker.size}<extra></extra>'
+                }], {
+                    margin: { t: 20, l: 40, r: 20, b: 40 },
+                    xaxis: { title: 'Variabilidad (Desv. Std)', zeroline: false },
+                    yaxis: { title: 'Duración Promedio (min)' },
+                    hovermode: 'closest',
+                    shapes: [
+                        // Optional: Background quadrants could go here but might clutter
+                    ]
+                });
+
+                // 3. Heatmap
+                Plotly.newPlot('general_heatmap', [{
+                    z: heatmapData,
+                    x: weekDays,
+                    y: heatmapLabels,
+                    type: 'heatmap',
+                    colorscale: 'Blues',
+                    showscale: true,
+                    xgap: 1,
+                    ygap: 1
+                }], {
+                    margin: { t: 20, l: 200, r: 20, b: 20 }, // Left margin for names
+                    xaxis: { side: 'top' }
+                });
+
+
+            }
+
+            // Delay slightly to ensure Plotly charts are initialized
+            setTimeout(generateGeneralCharts, 1000);
+        });
+    </script>
 </body>
 
 </html>
